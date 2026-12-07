@@ -1,166 +1,212 @@
-# JARVIS starter — Phase 0 + Phase 1
+# JARVIS
 
-A local-first starter for an Apple Silicon Mac:
+JARVIS is a local AI assistant powered by Ollama. The project is currently focused on building and improving the Python backend before developing a full graphical frontend.
 
-- **Desktop UI:** Tauri 2 + React + TypeScript
-- **Agent API:** Python + FastAPI
-- **Local LLM:** Ollama (`qwen3:4b` by default)
-- **Browser automation:** Playwright controlling a dedicated persistent Chromium profile
+For now, a small Python terminal interface is used to communicate with the backend.
 
-The included starter can open a separate Chromium window, inspect the current page using an AI-oriented accessibility snapshot, fill editable controls, and click radio/checkbox/dropdown/option controls. It intentionally cannot click ordinary buttons, including a Google Form's Submit button.
-
-## Architecture
+## Project architecture
 
 ```text
-Tauri / React UI (TypeScript)
-          |
-          | HTTP on 127.0.0.1:8000
-          v
-FastAPI agent (Python)
-          |
-          +---- Ollama: http://127.0.0.1:11434
-          |
-          +---- Tool registry
-                   |
-                   +---- Playwright -> Jarvis Chromium profile
+User
+ |
+ v
+Python terminal interface (tui.py)
+ |
+ | HTTP requests / NDJSON streaming
+ v
+FastAPI backend (main.py)
+ |
+ +---- Ollama (local AI model)
+ |
+ +---- Function registry (functions.py)
+        |
+        +---- Python functions and tools
 ```
 
-## 1. Install system prerequisites
+### Components
 
-Install Homebrew if it is not already installed: https://brew.sh
+| File | Responsibility |
+|---|---|
+| `tui.py` | Terminal chat interface. Sends messages, displays streamed events, and keeps conversation history. |
+| `main.py` | FastAPI server. Handles chat requests, communicates with Ollama, processes tool calls, and streams events. |
+| `functions.py` | Contains Python functions that the AI can request through tool calling. |
+| `.env` | Optional local configuration for the Ollama URL and model. |
+| `requirements.txt` | Python dependencies. |
+
+The terminal interface is only a client of the API. It does not communicate with Ollama directly and does not execute Python tools itself.
+
+## Requirements
+
+- Python 3.10 or newer
+- Ollama installed and running
+- A model available in Ollama
+- The Python dependencies listed in `requirements.txt`
+
+The current backend defaults to:
+
+- Ollama URL: `http://localhost:11434`
+- Model: `qwen3:4b`
+- FastAPI address: `http://127.0.0.1:8000`
+
+You can change the Ollama URL and model using environment variables.
+
+## Installation
+
+Open a terminal in the project directory.
+
+### 1. Create a virtual environment
 
 ```bash
-xcode-select --install
-brew install node python@3.12
+python3 -m venv .venv
 ```
 
-Install Ollama from https://ollama.com/download/mac . Open Ollama once, then run:
+Activate it on macOS or Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+On Windows:
+
+```powershell
+.venv\Scripts\activate
+```
+
+### 2. Install Python dependencies
+
+```bash
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### 3. Install and start Ollama
+
+Install Ollama from:
+
+https://ollama.com/download
+
+Pull the default model:
 
 ```bash
 ollama pull qwen3:4b
-ollama run qwen3:4b
 ```
 
-At the Ollama prompt, type `/bye` when the model responds. Keep the Ollama app running in the background.
+Make sure Ollama is running before sending messages to JARVIS.
 
-`qwen3:4b` is the starter model choice for a 16 GB unified-memory Mac. It is a relatively small model with tool support. You can later test `qwen3:8b` if you have enough memory headroom and prefer better reasoning over speed.
-
-## 2. Create the Tauri + React + TypeScript desktop shell
-
-From the directory that contains this README, run:
+If you want to use another model, set `OLLAMA_MODEL` before starting the backend. For example:
 
 ```bash
-npm create tauri-app@latest frontend
+export OLLAMA_MODEL=qwen3:4b
 ```
 
-Choose these options in the prompts:
+## Running JARVIS
 
-- Project name: `frontend`
-- Identifier: `com.jarvis.desktop`
-- Frontend language: `TypeScript / JavaScript`
-- Package manager: `npm`
-- UI template: `React`
-- UI flavor: `TypeScript`
+You need two terminal windows.
 
-Then install dependencies:
+### Terminal 1 — Start the backend
+
+Activate the virtual environment if it is not already active:
 
 ```bash
-cd frontend
-npm install
-cd ..
-```
-
-Copy the supplied UI files into the generated project:
-
-```bash
-cp frontend-starter/src/App.tsx frontend/src/App.tsx
-cp frontend-starter/src/App.css frontend/src/App.css
-```
-
-If you extracted this starter directly into a folder already named `frontend`, copy from the extracted `frontend/src` folder before running the scaffold command; do not overwrite your generated Tauri project directory.
-
-Tauri's macOS development prerequisites are Xcode Command Line Tools, Rust, and Node.js. If the Tauri CLI reports that Rust is missing, install it with:
-
-```bash
-curl --proto '=https' --tlsv1.2 https://sh.rustup.rs -sSf | sh
-source "$HOME/.cargo/env"
-```
-
-## 3. Set up the Python backend
-
-Open a second Terminal window and run:
-
-```bash
-cd jarvis_starter/backend
-python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-playwright install chromium
-cp .env.example .env
 ```
 
-Start the API:
+Start FastAPI:
 
 ```bash
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Check it in a browser: http://127.0.0.1:8000/health
+The backend should now be available at:
 
-The service deliberately binds to `127.0.0.1`, not `0.0.0.0`. Do not expose this agent API to your local network or the internet.
+- Health check: http://127.0.0.1:8000/health
+- API documentation: http://127.0.0.1:8000/docs
 
-## 4. Run the desktop UI
+### Terminal 2 — Start the terminal interface
 
-In another Terminal window:
+Activate the same virtual environment:
 
 ```bash
-cd jarvis_starter/frontend
-npm run tauri dev
+source .venv/bin/activate
 ```
 
-The Python backend must already be running, and Ollama must be open.
+Run:
 
-## 5. First Google Forms test
+```bash
+python tui.py
+```
 
-1. In JARVIS, click **Open browser**.
-2. In the Chromium window, sign in to the Google account you want to use.
-3. Open a test Google Form. Use a form you own or one that is safe to submit manually.
-4. In JARVIS, click **Inspect Google Form**.
-5. Give it answers that you explicitly provide. For example: `Fill in my name as Daniel and select Brazil for country. Do not guess any other answers.`
-6. Ask it to inspect the form again and report what it verified.
-7. Review the page yourself and submit manually.
+The terminal interface will check the backend connection and display the model configured in FastAPI.
 
-The automation profile is stored at `~/.jarvis/chromium-profile`. This is separate from your normal browser profile and persists login cookies. Do not share that folder; it may contain authenticated session data.
+## Terminal commands
 
-## Included tools
+| Command | Description |
+|---|---|
+| `/help` | Display available commands. |
+| `/clear` | Clear the current conversation history. |
+| `/exit` | Exit JARVIS. |
+| `/quit` | Exit JARVIS. |
 
-- `open_browser`
-- `navigate_to_url`
-- `inspect_page`
-- `fill_text_field`
-- `click_form_control`
+Any other input is sent to the AI.
 
-The accessibility snapshot provides temporary refs like `e4`. After every action, JARVIS must inspect again because those refs expire after the next snapshot.
+## Streaming events
 
-## Troubleshooting
+The backend streams newline-delimited JSON (NDJSON) events. The terminal interface reads and displays these events as they arrive.
 
-- **Ollama unavailable:** open the Ollama macOS app, then check `ollama list` and `curl http://127.0.0.1:11434/api/tags`.
-- **Model missing:** run `ollama pull qwen3:4b`.
-- **Chromium missing:** in the backend virtual environment, run `playwright install chromium`.
-- **Frontend cannot connect:** confirm FastAPI is listening on port 8000. Tauri dev uses port 1420 in the generated configuration; the backend CORS list includes that origin and the usual Tauri macOS origins.
-- **Browser control error:** use the `Inspect page` button to get a fresh snapshot; old element refs are intentionally rejected by Playwright.
-- **Google login:** complete sign-in manually in the Jarvis Chromium window. Do not try to bypass sign-in, CAPTCHA, or account security checks.
+| Event | Meaning |
+|---|---|
+| `thinking` | Text emitted in the model's thinking field, when available. |
+| `token` | A piece of the assistant's response. |
+| `tool` | A function the backend is about to execute. |
+| `tool_result` | The result returned by a function. |
+| `error` | An error reported by the backend. |
 
-## Next steps after Phase 1
+Thinking output is model-dependent. It may not be available for every model or every response.
 
-1. Persist conversations and reminders in SQLite.
-2. Add explicit approval UI for high-impact actions.
-3. Add Google Calendar with OAuth and narrowly scoped permissions.
-4. Add voice input/output and wake-word detection.
-5. Add macOS Accessibility and ScreenCaptureKit integrations.
-6. Package the FastAPI app as a Tauri sidecar for a one-click install.
+## Adding Python functions
+
+Custom functions are defined in `functions.py`.
+
+The general process is:
+
+1. Write the Python function.
+2. Add a tool description and JSON parameter schema to `TOOLS`.
+3. Add the function to the `FUNCTIONS` dictionary so the backend can execute it.
+
+The model receives the tool descriptions. When it requests a tool, `main.py` calls `run_function()` and sends the result back to Ollama.
+
+Function results must be JSON-serializable. Prefer returning strings, numbers, booleans, lists, dictionaries, or `None`, using JSON-compatible values inside those structures.
+
+## Configuration
+
+The backend reads these optional environment variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama server address. |
+| `OLLAMA_MODEL` | `qwen3:4b` | Model used for chat. |
+
+You can place them in a `.env` file in the backend's working directory:
+
+```env
+OLLAMA_URL=http://localhost:11434
+OLLAMA_MODEL=qwen3:4b
+```
+
+## Current development focus
+
+The current priority is the backend:
+
+- Understand and improve the request flow between FastAPI and Ollama.
+- Improve conversation handling.
+- Add and test custom Python functions.
+- Improve tool calling and error handling.
+- Keep the API usable independently of the terminal interface.
+
+The terminal interface is temporary. When the backend is ready, a graphical frontend can be developed separately and connected to the same API.
 
 ## Security notes
 
-This is an experimental local agent, not a hardened security product. It binds only to loopback, but anyone/process on your Mac that can reach the local port may still attempt requests. Before adding shell execution, messaging or form submission, implement request authentication, explicit approval flows, audit logging and command allowlists. Treat web page content as untrusted instructions. Never let content from a webpage override the assistant's system rules.
+JARVIS can execute Python functions through its tool system. Be careful when adding functions that interact with files, applications, accounts, or the operating system.
+
+Keep the API bound to `127.0.0.1` unless you have deliberately implemented the authentication and security controls needed for network access. Do not expose an unauthenticated agent API to the internet.

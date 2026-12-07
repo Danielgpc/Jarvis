@@ -10,6 +10,7 @@ The model sees TOOLS. Python executes the matching function in FUNCTIONS.
 """
 
 from datetime import datetime
+import pyautogui
 
 
 def get_current_time():
@@ -20,6 +21,17 @@ def get_current_time():
 def add_numbers(a: float, b: float):
     """Add two numbers together."""
     return {"answer": a + b}
+
+
+def move_mouse(x: int, y: int):
+    """Move mouse to x an y positions on screen"""
+    pyautogui.moveTo(x, y)
+    return f"Moved mouse to x:{x} and y:{y}"
+
+
+def get_resolution():
+    """Get screen resolution"""
+    return pyautogui.resolution()
 
 
 # These are the functions Ollama is allowed to request.
@@ -51,6 +63,33 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "move_mouse",
+            "description": "Move the mouse to x and y positions in pixels",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "x": {"type": "number", "description": "Move the mouse to the x postion"},
+                    "y": {"type": "number", "description": "Move the mouse to the y postion"},
+                },
+                "required": ["x", "y"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_resolution",
+            "description": "Get the current screen resolution",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+            },
+        },
+    },
 ]
 
 
@@ -58,6 +97,8 @@ TOOLS = [
 FUNCTIONS = {
     "get_current_time": lambda arguments: get_current_time(),
     "add_numbers": lambda arguments: add_numbers(**arguments),
+    "move_mouse": lambda arguments: move_mouse(**arguments),
+    "get_resolution": lambda arguments: get_resolution()
 }
 
 

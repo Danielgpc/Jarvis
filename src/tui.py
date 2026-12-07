@@ -1,0 +1,227 @@
+"""
+JARVIS terminal interface.
+
+Run this file alongside main.py:
+    python tui.py
+
+The interface communicates with the existing FastAPI backend.
+It does not call Ollama or execute tools directly.
+"""
+
+import json
+import sys
+
+import httpx
+
+
+API_URL = "http://127.0.0.1:8000"
+CHAT_ENDPOINT = f"{API_URL}/api/chat"
+HEALTH_ENDPOINT = f"{API_URL}/health"
+
+
+# ANSI colors make the terminal output easier to read.
+RESET = "\033[0m"
+BOLD = "\033[1m"
+BLUE = "\033[94m"
+GREEN = "\033[92m"
+YELLOW = "\033[93m"
+RED = "\033[91m"
+GRAY = "\033[90m"
+
+
+def print_banner():
+    """Display the JARVIS startup banner."""
+    print(f"\n{BLUE}{BOLD}J.A.R.V.I.S{RESET}")
+    print(f"{GRAY}Local AI assistant · Terminal interface{RESET}")
+    print(f"{GRAY}Type /help to see available commands.{RESET}\n")
+
+
+def check_backend():
+    """Check whether the FastAPI backend is reachable."""
+    try:
+        response = httpx.get(HEALTH_ENDPOINT, timeout=5)
+        response.raise_for_status()
+        data = response.json()
+
+        if data.get("ok"):
+            print(f"{GREEN}Backend connected · Model: {data.get('model', 'unknown')}{RESET}\n")
+        else:
+            print(f"{YELLOW}Backend is running, but Ollama may be unavailable.{RESET}\n")
+
+    except httpx.HTTPError:
+        print(f"{RED}Could not connect to the JARVIS backend.{RESET}")
+        print(f"Make sure FastAPI is running at {API_URL}.")
+        print("Start it with: uvicorn main:app --host 127.0.0.1 --port 8000 --reload\n")
+        return False
+
+    return True
+
+
+def send_message(message, history, show_thinking=True):
+    """
+    Send a message to FastAPI and display its streamed response.
+
+    The backend sends one JSON event per line. Events can contain
+    thinking text, response tokens, tool logs, or errors.
+    """
+    payload = {
+        "message": message,
+        "history": history,
+    }
+
+    assistant_content = ""
+    thinking_started = False
+    response_started = False
+
+    print(f"\n{GREEN}{BOLD}JARVIS{RESET}")
+
+    try:
+        with httpx.stream(
+            "POST",
+            CHAT_ENDPOINT,
+            json=payload,
+            timeout=120,
+        ) as response:
+            response.raise_for_status()
+
+            for line in response.iter_lines():
+                if not line.strip():
+                    continue
+
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    print(f"\n{RED}Received an invalid event from the backend.{RESET}")
+                    continue
+
+                event_type = event.get("type")
+                content = event.get("content", "")
+
+                if event_type == "thinking":
+                    if show_thinking:
+                        if not thinking_started:
+                            print(f"\n{GRAY}Thinking:{RESET}")
+                            thinking_started = True
+
+                        print(f"{GRAY}{content}{RESET}", end="", flush=True)
+
+                elif event_type == "token":
+                    if thinking_started and not response_started:
+                        print("\n")
+
+                    if not response_started:
+                        print(f"\n{GREEN}Response:{RESET}")
+                        response_started = True
+
+                    print(content, end="", flush=True)
+                    assistant_content += content
+
+                elif event_type == "tool":
+                    print(f"\n{YELLOW}⚙ {content}{RESET}", flush=True)
+
+                elif event_type == "tool_result":
+                    print(f"{GRAY}  {content}{RESET}", flush=True)
+
+                elif event_type == "error":
+                    print(f"\n{RED}Error: {content}{RESET}", flush=True)
+
+        if not assistant_content and not response_started:
+            print(f"{GRAY}(No response text was returned.){RESET}")
+
+        print("\n")
+
+    except httpx.HTTPStatusError as error:
+        print(f"\n{RED}Backend returned HTTP {error.response.status_code}.{RESET}")
+        try:
+            print(error.response.text)
+        except Exception:
+            pass
+
+    except httpx.ConnectError:
+        print(f"\n{RED}Could not connect to the backend at {API_URL}.{RESET}")
+
+    except httpx.TimeoutException:
+        print(f"\n{RED}The request timed out.{RESET}")
+
+    except httpx.HTTPError as error:
+        print(f"\n{RED}Network error: {error}{RESET}")
+
+    except KeyboardInterrupt:
+        print(f"\n{YELLOW}Request interrupted.{RESET}")
+
+    return assistant_content
+
+
+def print_help():
+    """Show the available terminal commands."""
+    print(f"""
+{BOLD}Available commands{RESET}
+
+  /help       Show this help message
+  /clear      Clear the conversation history
+  /exit       Exit JARVIS
+  /quit       Exit JARVIS
+
+Anything else you type is sent to the AI.
+""")
+
+
+def main():
+    """Run the terminal chat loop."""
+    print_banner()
+
+    if not check_backend():
+        return
+
+    # This list stores the conversation in the format expected by main.py.
+    history = []
+
+    while True:
+        try:
+            user_input = input(f"{BLUE}{BOLD}You > {RESET}").strip()
+
+            if not user_input:
+                continue
+
+            command = user_input.lower()
+
+            if command in ("/exit", "/quit"):
+                print(f"\n{BLUE}JARVIS shutting down. Goodbye.{RESET}\n")
+                break
+
+            if command == "/help":
+                print_help()
+                continue
+
+            if command == "/clear":
+                history.clear()
+                print(f"{YELLOW}Conversation history cleared.{RESET}\n")
+                continue
+
+            # Keep a copy of the previous history for this request.
+            # The current message is sent separately in the request payload.
+            assistant_reply = send_message(user_input, history)
+
+            # Store both sides of the exchange for the next request.
+            history.append({
+                "role": "user",
+                "content": user_input,
+            })
+
+            if assistant_reply:
+                history.append({
+                    "role": "assistant",
+                    "content": assistant_reply,
+                })
+
+        except KeyboardInterrupt:
+            print(f"\n\n{BLUE}JARVIS shutting down. Goodbye.{RESET}\n")
+            break
+
+        except EOFError:
+            print(f"\n\n{BLUE}JARVIS shutting down. Goodbye.{RESET}\n")
+            break
+
+
+if __name__ == "__main__":
+    main()

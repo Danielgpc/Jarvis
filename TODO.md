@@ -1,0 +1,6 @@
+- Panel with health from the API in the frontend
+- Text to speech in the model
+- Speech to text in the model
+- Give the model functions to move the mouse type in the keyboard...
+- Stream the response token by token
+- Show model reasoning in the frontend
