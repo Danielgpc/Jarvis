@@ -12,6 +12,10 @@ import json
 import sys
 
 import httpx
+from rich.console import Console
+from rich.live import Live
+from rich.markdown import Markdown
+from rich.text import Text
 
 
 API_URL = "http://127.0.0.1:8000"
@@ -27,6 +31,8 @@ GREEN = "\033[92m"
 YELLOW = "\033[93m"
 RED = "\033[91m"
 GRAY = "\033[90m"
+
+console = Console()
 
 
 def print_banner():
@@ -44,9 +50,11 @@ def check_backend():
         data = response.json()
 
         if data.get("ok"):
-            print(f"{GREEN}Backend connected · Model: {data.get('model', 'unknown')}{RESET}\n")
+            print(f"{GREEN}Backend connected · Model: {
+                  data.get('model', 'unknown')}{RESET}\n")
         else:
-            print(f"{YELLOW}Backend is running, but Ollama may be unavailable.{RESET}\n")
+            print(
+                f"{YELLOW}Backend is running, but Ollama may be unavailable.{RESET}\n")
 
     except httpx.HTTPError:
         print(f"{RED}Could not connect to the JARVIS backend.{RESET}")
@@ -72,6 +80,7 @@ def send_message(message, history, show_thinking=True):
     assistant_content = ""
     thinking_started = False
     response_started = False
+    live = None
 
     print(f"\n{GREEN}{BOLD}JARVIS{RESET}")
 
@@ -91,7 +100,8 @@ def send_message(message, history, show_thinking=True):
                 try:
                     event = json.loads(line)
                 except json.JSONDecodeError:
-                    print(f"\n{RED}Received an invalid event from the backend.{RESET}")
+                    print(
+                        f"\n{RED}Received an invalid event from the backend.{RESET}")
                     continue
 
                 event_type = event.get("type")
@@ -112,11 +122,18 @@ def send_message(message, history, show_thinking=True):
                     if not response_started:
                         print(f"\n{GREEN}Response:{RESET}")
                         response_started = True
+                        live = Live(Text(""), console=console,
+                                    auto_refresh=False)
+                        live.start()
 
-                    print(content, end="", flush=True)
+                    # print(content, end="", flush=True)
                     assistant_content += content
+                    live.update(Text(assistant_content))
+                    live.refresh()
 
                 elif event_type == "tool":
+                    if live is not None:
+                        live.stop()
                     print(f"\n{YELLOW}⚙ {content}{RESET}", flush=True)
 
                 elif event_type == "tool_result":
@@ -125,13 +142,18 @@ def send_message(message, history, show_thinking=True):
                 elif event_type == "error":
                     print(f"\n{RED}Error: {content}{RESET}", flush=True)
 
+            if live is not None and assistant_content:
+                live.update(Markdown(assistant_content))
+                live.refresh()
+
         if not assistant_content and not response_started:
             print(f"{GRAY}(No response text was returned.){RESET}")
 
         print("\n")
 
     except httpx.HTTPStatusError as error:
-        print(f"\n{RED}Backend returned HTTP {error.response.status_code}.{RESET}")
+        print(f"\n{RED}Backend returned HTTP {
+              error.response.status_code}.{RESET}")
         try:
             print(error.response.text)
         except Exception:
@@ -148,6 +170,10 @@ def send_message(message, history, show_thinking=True):
 
     except KeyboardInterrupt:
         print(f"\n{YELLOW}Request interrupted.{RESET}")
+
+    finally:
+        if live is not None:
+            live.stop()
 
     return assistant_content
 

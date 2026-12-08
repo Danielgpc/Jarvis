@@ -1,3 +1,14 @@
+"""
+JARVIS main entry point
+
+Run this file with:
+    uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+
+To use the API provided by this file use the tui.py script.
+This file communicates with Ollama and provides the tools for the model.
+"""
+
+
 import os
 import json
 from typing import Literal
@@ -20,8 +31,7 @@ SYSTEM_PROMPT = """
 You are JARVIS, a helpful personal assistant.
 You can answer normally or use the functions provided to you.
 Only call a function when it is useful for the user's request.
-Never claim that a function succeeded unless its result confirms it.
-Don't spend too much time reasoning respond to the userr as quickly as possible
+Don't spend too much time reasoning respond to the userr as quickly as possible.
 """
 
 
