@@ -13,12 +13,19 @@ import os
 import json
 from typing import Literal
 
+import wave
+import numpy as np
+from contextlib import asynccontextmanager
+from typing import Optional
+
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from faster_whisper import WhisperModel
+from starlette.status import HTTP_200_OK, HTTP_500_INTERNAL_SERVER_ERROR, HTTP_503_SERVICE_UNAVAILABLE
 
 from functions import TOOLS, run_function
 
@@ -46,7 +53,19 @@ class ChatRequest(BaseModel):
     history: list[Message] = Field(default_factory=list)
 
 
-app = FastAPI(title="JARVIS Minimal API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Load the Whisper model once on startup
+    # Options for model_size: "tiny", "base", "small", "medium", "large-v3"
+    # For GPU: device="cuda", compute_type="float16"
+    # For CPU: device="cpu", compute_type="int8"
+    ml_models["whisper"] = WhisperModel(
+        "base", device="cpu", compute_type="int8")
+    yield
+    # Clean up on shutdown
+    ml_models.clear()
+
+app = FastAPI(title="JARVIS Minimal API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -64,6 +83,10 @@ app.add_middleware(
 
 def format_event(event_type: str, content: str) -> str:
     return json.dumps({"type": event_type, "content": content}, ensure_ascii=False) + "\n"
+
+
+# Global dictionary to store the loaded model
+ml_models = {}
 
 
 @app.get("/health")
@@ -103,7 +126,7 @@ async def chat(request: ChatRequest):
                             "stream": True,
                         },
                     ) as response:
-                        if response.status_code != 200:
+                        if response.status_code != HTTP_200_OK:
                             error_text = await response.aread()
                             yield format_event("error", f"Ollama error: {error_text.decode()}")
                             return
@@ -156,3 +179,58 @@ async def chat(request: ChatRequest):
             yield format_event("error", str(error))
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+@app.post("/api/transcribe")
+async def transcribe_audio(
+    file: UploadFile = File(...),
+    language: Optional[str] = Form(None),
+):
+    model: WhisperModel = ml_models.get("whisper")
+    if not model:
+        raise HTTPException(status_code=HTTP_503_SERVICE_UNAVAILABLE)
+
+    try:
+        with wave.open(file.file, "rb") as wav_file:
+            if wav_file.getframerate() != 16000 or wav_file.getnchannels() != 1 or wav_file.getsampwidth() != 2:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Audio must be 16kHz, 16-bit, mono WAV.",
+                )
+            raw_frames = wav_file.readframes(wav_file.getnframes())
+
+        audio_array = np.frombuffer(
+            raw_frames, dtype=np.int16).astype(np.float32) / 32768.0
+
+        segments, info = model.transcribe(
+            audio_array,
+            language=language,
+            beam_size=5,
+            vad_filter=True,
+        )
+
+        transcript_segments = []
+        full_text = []
+
+        for segment in segments:
+            transcript_segments.append({
+                "start": round(segment.start, 2),
+                "end": round(segment.end, 2),
+                "text": segment.text.strip(),
+            })
+            full_text.append(segment.text.strip())
+
+        return {
+            "language": info.language,
+            "language_probability": round(info.language_probability, 4),
+            "duration": round(info.duration, 2),
+            "text": " ".join(full_text),
+            "segments": transcript_segments,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Transcription failed: {
+                str(e)}"
+        )
