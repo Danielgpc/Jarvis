@@ -9,3 +9,4 @@ numpy
 sounddevice
 faster-whisper
 python-multipart
+pillow

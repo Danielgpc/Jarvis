@@ -353,6 +353,9 @@ def main():
                     "content": assistant_reply,
                 })
 
+            while len(history) > 50:
+                history.pop(0)
+
         except KeyboardInterrupt:
             print(f"\n\n{BLUE}JARVIS shutting down. Goodbye.{RESET}\n")
             break

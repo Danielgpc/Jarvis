@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>JARVIS Test Form</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 400px;
+      margin: 50px auto;
+      padding: 20px;
+      background-color: #f4f4f9;
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+
+    input,
+    select,
+    textarea,
+    button {
+      width: 100%;
+      padding: 8px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+
+    button {
+      background-color: #0066cc;
+      color: white;
+      border: none;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    #result {
+      margin-top: 20px;
+      padding: 10px;
+      background-color: #d4edda;
+      color: #155724;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h2>User Registration</h2>
+
+  <form id="testForm">
+    <div class="form-group">
+      <label for="name">Full Name:</label>
+      <input type="text" id="name" placeholder="Enter your name" required>
+    </div>
+
+    <div class="form-group">
+      <label for="age">Age:</label>
+      <input type="number" id="age" placeholder="Enter your age" required>
+    </div>
+
+    <div class="form-group">
+      <label for="email">Email:</label>
+      <input type="email" id="email" placeholder="you@example.com" required>
+    </div>
+
+    <div class="form-group">
+      <label for="role">Role:</label>
+      <select id="role">
+        <option value="Developer">Developer</option>
+        <option value="Designer">Designer</option>
+        <option value="Student">Student</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="notes">Notes:</label>
+      <textarea id="notes" rows="3" placeholder="Write something here..."></textarea>
+    </div>
+
+    <button type="submit">Submit Form</button>
+  </form>
+
+  <div id="result"></div>
+
+  <script>
+    const form = document.getElementById("testForm");
+    const resultBox = document.getElementById("result");
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+
+      const name = document.getElementById("name").value;
+      const age = document.getElementById("age").value;
+      const email = document.getElementById("email").value;
+      const role = document.getElementById("role").value;
+      const notes = document.getElementById("notes").value;
+
+      resultBox.style.display = "block";
+      resultBox.textContent = `Submitted: ${name}, Age ${age} (${role}) - ${email} | Notes: ${notes}`;
+    });
+  </script>
+
+</body>
+
+</html>

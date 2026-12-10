@@ -1,8 +1,6 @@
 # TODO
 
-- Text to speech in the model
 - Speech to text in the model
-- Give the model functions to move the mouse type in the keyboard...
 
 # DONE
 
@@ -10,3 +8,6 @@
 - Show model reasoning in the frontend
 - Panel with health from the API in the frontend
 - Proper markdown formating on frontend
+- Text to speech in the model
+- Give the model ability to see the screen
+- Give the model functions to move the mouse type in the keyboard...
